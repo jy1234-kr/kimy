@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>영호쌤의 대관령 9시간</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: 'Inter', 'Pretendard', system-ui, -apple-system, sans-serif;
+    }
+
+    #game-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fef3c7;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      border-bottom-width: 2px;
+    }
+
+    .act-btn {
+      transition: transform 0.06s ease, filter 0.06s ease;
+    }
+    .act-btn:active,
+    .act-btn.pressed {
+      transform: translateY(3px) scale(0.97);
+      filter: brightness(1.12);
+    }
+
+    @keyframes pulseDanger {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.35); }
+    }
+    .danger-bar {
+      animation: pulseDanger 0.35s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 상단 HUD -->
+    <div class="pointer-events-none fixed inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-4">
+      <div class="flex items-start justify-between gap-2">
+        <!-- 경과 시간 / 목표 09:00 -->
+        <div class="rounded-2xl bg-slate-950/75 border border-sky-400/30 px-3.5 py-2 backdrop-blur-md shadow-xl">
+          <div class="text-[10px] font-bold tracking-widest text-sky-300">대관령 고립 경과</div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="hud-time" class="text-2xl sm:text-3xl font-black text-white tabular-nums">00:00</span>
+            <span class="text-xs font-bold text-slate-400">/ 09:00</span>
+          </div>
+          <div class="mt-1 h-1.5 w-36 sm:w-44 overflow-hidden rounded-full bg-slate-800">
+            <div id="hud-progress" class="h-full w-0 rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-[width] duration-100"></div>
+          </div>
+        </div>
+
+        <!-- 요의(방광) 게이지 + 음소거 -->
+        <div class="flex items-start gap-2">
+          <div class="rounded-2xl bg-slate-950/75 border border-amber-400/35 px-3.5 py-2 backdrop-blur-md shadow-xl w-44 sm:w-56">
+            <div class="flex justify-between items-center text-[11px] font-extrabold">
+              <span class="text-amber-300">요의 (위험도)</span>
+              <span id="hud-urge-text" class="text-white tabular-nums">0%</span>
+            </div>
+            <div class="mt-1.5 h-3.5 w-full overflow-hidden rounded-full bg-slate-800 border border-white/10">
+              <div id="hud-urge-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-[width] duration-75"></div>
+            </div>
+            <div class="mt-1 flex justify-between text-[10px] font-bold text-slate-300">
+              <span>멘탈 <strong id="hud-mental" class="text-cyan-300">100%</strong></span>
+              <span id="hud-posture" class="text-sky-200">자세: 중앙</span>
+            </div>
+          </div>
+
+          <button id="btn-mute" type="button"
+            class="pointer-events-auto rounded-xl bg-slate-950/75 border border-white/20 px-3 py-2 text-xs font-extrabold text-amber-300 hover:bg-slate-800/90 transition cursor-pointer">
+            SFX: ON
+          </button>
+        </div>
+      </div>
+
+      <!-- 돌발 이벤트 알림 배너 -->
+      <div class="flex justify-center">
+        <div id="event-banner"
+          class="hidden rounded-full bg-rose-600/90 border border-rose-200/70 px-4 py-1 text-xs sm:text-sm font-black text-white shadow-lg">
+          과속방지턱 충격! 자세를 바꾸세요!
+        </div>
+      </div>
+    </div>
+
+    <!-- 하단 조작 버튼 (키보드 + 클릭/터치 동시 지원) -->
+    <div class="fixed inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 p-3 sm:p-4">
+      <div class="flex flex-wrap items-center justify-center gap-2 w-full max-w-2xl">
+        <!-- 좌/우 체중 이동 -->
+        <button id="btn-left" type="button"
+          class="act-btn rounded-xl bg-slate-800/90 border border-sky-400/40 px-3.5 py-2.5 text-xs font-extrabold text-sky-200 shadow-lg cursor-pointer">
+          ←/A 좌로 기울이기
+        </button>
+
+        <!-- 핵심: 참기 연타 -->
+        <button id="btn-hold" type="button"
+          class="act-btn flex-1 min-w-[145px] max-w-[220px] rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 border-2 border-amber-200/80 px-4 py-2.5 text-sm font-black text-slate-950 shadow-[0_4px_0_#9a3412] cursor-pointer">
+          SPACE/↑ 참기! (연타)
+        </button>
+
+        <button id="btn-right" type="button"
+          class="act-btn rounded-xl bg-slate-800/90 border border-sky-400/40 px-3.5 py-2.5 text-xs font-extrabold text-sky-200 shadow-lg cursor-pointer">
+          →/D 우로 기울이기
+        </button>
+      </div>
+
+      <!-- 보조 스킬 바 -->
+      <div class="flex flex-wrap items-center justify-center gap-2 text-[11px]">
+        <button id="btn-q" type="button"
+          class="act-btn rounded-lg bg-emerald-900/85 border border-emerald-400/50 px-3 py-1.5 font-extrabold text-emerald-200 cursor-pointer">
+          <kbd>Q</kbd> 미술 명상 <span id="cd-q" class="ml-1 text-emerald-300">RDY</span>
+        </button>
+        <button id="btn-e" type="button"
+          class="act-btn rounded-lg bg-cyan-900/85 border border-cyan-400/50 px-3 py-1.5 font-extrabold text-cyan-200 cursor-pointer">
+          <kbd>E</kbd> 창문 열기 <span id="cd-e" class="ml-1 text-cyan-300">RDY</span>
+        </button>
+        <button id="btn-w" type="button"
+          class="act-btn rounded-lg bg-amber-950/90 border border-amber-500/50 px-3 py-1.5 font-extrabold text-amber-200 cursor-pointer">
+          <kbd>W</kbd> 캔커피 한 모금 <span id="cd-w" class="ml-1 text-amber-300">RDY</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 시작 오버레이 -->
+    <div id="start-overlay" class="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+      <div class="w-full max-w-md rounded-3xl bg-slate-900/95 border border-sky-400/35 p-6 sm:p-7 text-center shadow-2xl">
+        <div class="inline-block rounded-full bg-sky-500/15 border border-sky-300/40 px-3 py-1 text-[10px] font-extrabold tracking-widest text-sky-300">
+          폭설 고속버스 서바이벌
+        </div>
+        <h1 class="mt-3 text-2xl sm:text-3xl font-black tracking-tight text-white">
+          영호쌤의 <span class="text-amber-400">대관령 9시간</span>
+        </h1>
+        <p class="mt-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+          눈보라로 꽉 막힌 대관령 고속버스 안!<br />
+          휴게소에 도착하는 <strong class="text-sky-300">09:00</strong>까지 요의가 100%에<br />
+          도달하지 않도록 극한의 정신력으로 버티세요.
+        </p>
+
+        <div class="mt-4 grid grid-cols-2 gap-2 text-left text-[11px]">
+          <div class="rounded-xl bg-slate-950/70 border border-white/10 p-2.5">
+            <div class="font-black text-amber-300"><kbd>SPACE</kbd> / <kbd>↑</kbd></div>
+            <div class="text-slate-300 mt-0.5">참기 (연타로 게이지 하락)</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/70 border border-white/10 p-2.5">
+            <div class="font-black text-sky-300"><kbd>←→</kbd> / <kbd>AD</kbd></div>
+            <div class="text-slate-300 mt-0.5">진동 맞춰 체중 이동</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/70 border border-white/10 p-2.5">
+            <div class="font-black text-emerald-300"><kbd>Q</kbd> 미술 명상</div>
+            <div class="text-slate-300 mt-0.5">수채화 구상으로 요의 진정</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/70 border border-white/10 p-2.5">
+            <div class="font-black text-cyan-300"><kbd>E</kbd> 창문 / <kbd>W</kbd> 커피</div>
+            <div class="text-slate-300 mt-0.5">멘탈 회복 (커피는 위험!)</div>
+          </div>
+        </div>
+
+        <button id="btn-start" type="button"
+          class="mt-5 w-full rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 py-3.5 text-sm font-black tracking-wide text-slate-950 hover:brightness-110 active:scale-[0.99] transition cursor-pointer">
+          출발하기 [ENTER / SPACE]
+        </button>
+      </div>
+    </div>
+
+    <!-- 결과(게임오버/클리어) 오버레이 -->
+    <div id="result-overlay" class="fixed inset-0 z-20 hidden flex items-center justify-center bg-slate-950/78 backdrop-blur-sm p-4">
+      <div class="w-full max-w-sm rounded-3xl bg-slate-900/95 border border-white/20 p-6 text-center shadow-2xl">
+        <div id="res-badge" class="inline-block rounded-full bg-rose-500/20 border border-rose-400/40 px-3 py-1 text-[10px] font-extrabold tracking-widest text-rose-300">
+          MISSION FAILED
+        </div>
+        <h2 id="res-title" class="mt-3 text-2xl sm:text-3xl font-black text-white">결국 참지 못했다...</h2>
+        <p id="res-desc" class="mt-2 text-xs sm:text-sm text-slate-300 leading-relaxed"></p>
+        <div class="mt-4 grid grid-cols-2 gap-2.5 text-xs">
+          <div class="rounded-xl bg-slate-950/70 border border-white/10 p-3">
+            <div class="text-slate-400 font-bold">버틴 시간</div>
+            <div id="res-time" class="mt-0.5 text-lg font-black text-sky-300 tabular-nums">00:00</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/70 border border-white/10 p-3">
+            <div class="text-slate-400 font-bold">최고 기록</div>
+            <div id="res-best" class="mt-0.5 text-lg font-black text-amber-300 tabular-nums">00:00</div>
+          </div>
+        </div>
+        <button id="btn-retry" type="button"
+          class="mt-5 w-full rounded-2xl bg-gradient-to-r from-sky-400 to-cyan-400 py-3.5 text-sm font-black text-slate-950 hover:brightness-110 transition cursor-pointer">
+          다시 도전하기 [R / ENTER]
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // ============================================================
+      // 1. Web Audio API 프로시저럴 사운드
+      // ============================================================
+      class BusAudio {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+        init() {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+        tone(freq, endFreq, dur, type = "sine", vol = 0.06, delay = 0) {
+          if (this.muted || !this.ctx) return;
+          const t = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+          gain.gain.setValueAtTime(vol, t);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + dur);
+        }
+        holdTap() {
+          this.tone(300, 440, 0.055, "triangle", 0.05);
+        }
+        shift() {
+          this.tone(220, 290, 0.06, "sine", 0.045);
+        }
+        bump() {
+          this.tone(110, 42, 0.22, "sawtooth", 0.11);
+        }
+        calm() {
+          this.tone(440, 554, 0.16, "sine", 0.06, 0);
+          this.tone(659, 880, 0.26, "sine", 0.05, 0.1);
+        }
+        coffee() {
+          this.tone(520, 740, 0.12, "triangle", 0.06);
+          this.tone(180, 90, 0.18, "sawtooth", 0.05, 0.12);
+        }
+        heartbeat() {
+          this.tone(92, 48, 0.12, "sine", 0.08, 0);
+          this.tone(82, 44, 0.14, "sine", 0.06, 0.16);
+        }
+        win() {
+          this.tone(523.25, 523.25, 0.12, "triangle", 0.08, 0);
+          this.tone(659.25, 659.25, 0.12, "triangle", 0.08, 0.1);
+          this.tone(783.99, 783.99, 0.14, "triangle", 0.08, 0.2);
+          this.tone(1046.5, 1046.5, 0.35, "triangle", 0.1, 0.32);
+        }
+        lose() {
+          this.tone(280, 65, 0.45, "sawtooth", 0.1);
+        }
+      }
+
+      const audio = new BusAudio();
+
+      // ============================================================
+      // 2. DOM 및 캔버스 설정
+      // ============================================================
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const elTime = document.getElementById("hud-time");
+      const elProgress = document.getElementById("hud-progress");
+      const elUrgeText = document.getElementById("hud-urge-text");
+      const elUrgeBar = document.getElementById("hud-urge-bar");
+      const elMental = document.getElementById("hud-mental");
+      const elPosture = document.getElementById("hud-posture");
+      const elEventBanner = document.getElementById("event-banner");
+      const elCdQ = document.getElementById("cd-q");
+      const elCdE = document.getElementById("cd-e");
+      const elCdW = document.getElementById("cd-w");
+      const btnMute = document.getElementById("btn-mute");
+
+      const startOverlay = document.getElementById("start-overlay");
+      const resultOverlay = document.getElementById("result-overlay");
+      const resBadge = document.getElementById("res-badge");
+      const resTitle = document.getElementById("res-title");
+      const resDesc = document.getElementById("res-desc");
+      const resTime = document.getElementById("res-time");
+      const resBest = document.getElementById("res-best");
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // 9시간 = 540분. 실제 플레이 타임 약 65~75초에 09:00 도달
+      const TARGET_GAME_MINUTES = 540;
+      const REAL_SECONDS_PER_9H = 72;
+      const GAME_MIN_PER_SEC = TARGET_GAME_MINUTES / REAL_SECONDS_PER_9H;
+
+      const BEST_KEY = "yeongho_daegwallyeong_best_min";
+      let bestMinutes = Number(localStorage.getItem(BEST_KEY) || 0);
+
+      // 눈송이 배열
+      const snowflakes = Array.from({ length: 110 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        r: Math.random() * 2.8 + 1,
+        vx: -0.06 - Math.random() * 0.14,
+        vy: 0.12 + Math.random() * 0.25,
+      }));
+
+      // 이벤트 대사 목록
+      const EVENTS = [
+        { type: "bump", text: "과속방지턱 충격! 자세를 바꾸세요!", urgeHit: 7.5 },
+        { type: "ramen", text: "옆자리 승객이 컵라면 국물을 후루룩 마십니다...", urgeHit: 6.5 },
+        { type: "driver", text: "기사님: '앞차가 헛바퀴 돌고 있어서 2시간 더 걸립니다~'", mentalHit: 10, urgeHit: 5 },
+        { type: "rain", text: "히터 바람이 너무 따뜻해서 졸음이 몰려옵니다...", mentalHit: 8, urgeHit: 4 },
+        { type: "bump", text: "대관령 급커브! 버스가 크게 흔들립니다!", urgeHit: 8.5 },
+        { type: "talk", text: "영호쌤: '수채화 물통 비우는 상상은 절대 하지 말자...'", urgeHit: 5.5 },
+      ];
+
+      // 게임 상태
+      let mode = "start"; // start | playing | gameover | clear
+      let gameMinutes = 0;
+      let urge = 10;       // 0 ~ 100
+      let mental = 100;    // 0 ~ 100
+      let posture = 0;     // -1: 좌, 0: 중앙, 1: 우
+      let swayX = 0;
+      let shakeTime = 0;
+      let shakeMag = 0;
+      let eventTimer = 5.5;
+      let bannerTimer = 0;
+      let speechText = "아... 출발하자마자 마렵네...";
+      let speechTimer = 3.2;
+      let heartTimer = 0.8;
+      let meditateTime = 0;
+      let coffeeBoostTime = 0;
+      let holdAnim = 0;
+
+      // 스킬 쿨타임 (초)
+      let cdQ = 0; // 미술 명상
+      let cdE = 0; // 창문 열기
+      let cdW = 0; // 캔커피
+
+      let lastFrame = performance.now();
+      let animTime = 0;
+
+      function formatGameTime(mins) {
+        const clamped = Math.max(0, Math.min(TARGET_GAME_MINUTES, Math.floor(mins)));
+        const h = Math.floor(clamped / 60);
+        const m = clamped % 60;
+        return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+      }
+
+      function showBanner(msg, dur = 2.6) {
+        elEventBanner.textContent = msg;
+        elEventBanner.classList.remove("hidden");
+        bannerTimer = dur;
+      }
+
+      function setSpeech(msg, dur = 2.8) {
+        speechText = msg;
+        speechTimer = dur;
+      }
+
+      function addShake(mag, dur = 0.28) {
+        shakeMag = Math.max(shakeMag, mag);
+        shakeTime = Math.max(shakeTime, dur);
+      }
+
+      function startGame() {
+        audio.init();
+        mode = "playing";
+        gameMinutes = 0;
+        urge = 8;
+        mental = 100;
+        posture = 0;
+        shakeTime = 0;
+        shakeMag = 0;
+        eventTimer = 4.2;
+        bannerTimer = 0;
+        meditateTime = 0;
+        coffeeBoostTime = 0;
+        cdQ = 0;
+        cdE = 0;
+        cdW = 0;
+        setSpeech("대관령 눈이 왜 이렇게 많이 와...!", 3.0);
+        elEventBanner.classList.add("hidden");
+        startOverlay.classList.add("hidden");
+        resultOverlay.classList.add("hidden");
+        updateHUD();
+      }
+
+      function endGame(isClear) {
+        mode = isClear ? "clear" : "gameover";
+        if (gameMinutes > bestMinutes) {
+          bestMinutes = Math.floor(gameMinutes);
+          localStorage.setItem(BEST_KEY, String(bestMinutes));
+        }
+
+        if (isClear) {
+          audio.win();
+          resBadge.textContent = "MISSION CLEAR";
+          resBadge.className = "inline-block rounded-full bg-emerald-500/20 border border-emerald-400/50 px-3 py-1 text-[10px] font-extrabold tracking-widest text-emerald-300";
+          resTitle.textContent = "대관령 휴게소 도착!";
+          resDesc.textContent = "영호쌤은 9시간의 사투 끝에 인간 승리를 거두고 전설이 되었습니다.";
+        } else {
+          audio.lose();
+          resBadge.textContent = "MISSION FAILED";
+          resBadge.className = "inline-block rounded-full bg-rose-500/20 border border-rose-400/50 px-3 py-1 text-[10px] font-extrabold tracking-widest text-rose-300";
+          resTitle.textContent = "결국 참지 못했다...";
+          resDesc.textContent = "버스 안이 잠시 조용해졌고, 영호쌤은 조용히 창밖의 눈보라만 바라보았습니다.";
+        }
+
+        resTime.textContent = formatGameTime(gameMinutes);
+        resBest.textContent = formatGameTime(bestMinutes);
+        resultOverlay.classList.remove("hidden");
+      }
+
+      // ============================================================
+      // 3. 플레이어 액션
+      // ============================================================
+      function actionHold() {
+        if (mode !== "playing") return;
+        audio.init();
+        audio.holdTap();
+        holdAnim = 1.0;
+        const power = mental > 40 ? 2.8 : 2.1;
+        urge = Math.max(0, urge - power);
+        mental = Math.max(10, mental - 0.55);
+      }
+
+      function actionShift(dir) {
+        if (mode !== "playing") return;
+        audio.init();
+        audio.shift();
+        posture = Math.max(-1, Math.min(1, posture + dir));
+        // 자세 변경 시 미세한 안도감
+        urge = Math.max(0, urge - 1.2);
+      }
+
+      function actionMeditate() {
+        if (mode !== "playing" || cdQ > 0) return;
+        audio.init();
+        audio.calm();
+        cdQ = 10;
+        meditateTime = 3.2;
+        urge = Math.max(0, urge - 14);
+        mental = Math.min(100, mental + 15);
+        setSpeech("마음속으로 맑은 수채화를 그리자...", 3.0);
+        showBanner("Q 미술 명상 발동! 요의가 크게 진정됩니다.", 2.2);
+      }
+
+      function actionWindow() {
+        if (mode !== "playing" || cdE > 0) return;
+        audio.init();
+        audio.calm();
+        cdE = 8;
+        mental = Math.min(100, mental + 22);
+        urge = Math.max(0, urge - 5);
+        setSpeech("으악 춥다! 정신이 번쩍 드네!", 2.5);
+        showBanner("E 창문 열기! 찬바람으로 멘탈 회복.", 2.0);
+      }
+
+      function actionCoffee() {
+        if (mode !== "playing" || cdW > 0) return;
+        audio.init();
+        audio.coffee();
+        cdW = 12;
+        mental = Math.min(100, mental + 35);
+        coffeeBoostTime = 5.0;
+        urge = Math.min(99, urge + 8);
+        setSpeech("아... 이뇨작용이...! 왜 마셨지?!", 2.8);
+        showBanner("W 캔커피 섭취! 멘탈↑ / 요의 상승속도↑", 2.4);
+      }
+
+      // ============================================================
+      // 4. 업데이트 루프
+      // ============================================================
+      function update(dt) {
+        animTime += dt;
+
+        // 눈보라 이동
+        for (const s of snowflakes) {
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          if (s.y > 1.05) { s.y = -0.05; s.x = Math.random() * 1.2; }
+          if (s.x < -0.05) { s.x = 1.05; }
+        }
+
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+        if (holdAnim > 0) holdAnim = Math.max(0, holdAnim - dt * 6);
+        if (bannerTimer > 0) {
+          bannerTimer -= dt;
+          if (bannerTimer <= 0) elEventBanner.classList.add("hidden");
+        }
+        if (speechTimer > 0) speechTimer -= dt;
+
+        if (mode !== "playing") return;
+
+        // 시간 진행 (명상 중엔 살짝 느려지는 느낌)
+        const timeMult = meditateTime > 0 ? 1.15 : 1.0;
+        gameMinutes += GAME_MIN_PER_SEC * dt * timeMult;
+        if (gameMinutes >= TARGET_GAME_MINUTES) {
+          gameMinutes = TARGET_GAME_MINUTES;
+          updateHUD();
+          endGame(true);
+          return;
+        }
+
+        // 쿨타임 감소
+        cdQ = Math.max(0, cdQ - dt);
+        cdE = Math.max(0, cdE - dt);
+        cdW = Math.max(0, cdW - dt);
+        meditateTime = Math.max(0, meditateTime - dt);
+        coffeeBoostTime = Math.max(0, coffeeBoostTime - dt);
+
+        // 요의 상승 속도 계산
+        const progress = gameMinutes / TARGET_GAME_MINUTES;
+        let urgeRate = 5.4 + progress * 6.2; // 후반으로 갈수록 거세짐
+        if (meditateTime > 0) urgeRate *= 0.35;
+        if (coffeeBoostTime > 0) urgeRate *= 1.65;
+        if (mental < 35) urgeRate *= 1.25;
+
+        urge = Math.min(100, urge + urgeRate * dt);
+        mental = Math.max(5, mental - 1.3 * dt);
+
+        // 위험 상태(80% 이상) 심장 박동
+        if (urge >= 80) {
+          heartTimer -= dt;
+          if (heartTimer <= 0) {
+            heartTimer = urge >= 92 ? 0.42 : 0.68;
+            audio.heartbeat();
+          }
+        }
+
+        // 버스 좌우 흔들림
+        swayX = Math.sin(animTime * 2.2) * 4;
+
+        // 돌발 이벤트 발생
+        eventTimer -= dt;
+        if (eventTimer <= 0) {
+          eventTimer = 5.0 + Math.random() * 4.0;
+          const ev = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+          audio.bump();
+          addShake(ev.type === "bump" ? 11 : 5, 0.35);
+          showBanner(ev.text, 2.7);
+          const postureMitigate = posture !== 0 ? 0.65 : 1.0;
+          urge = Math.min(99.5, urge + (ev.urgeHit || 0) * postureMitigate);
+          if (ev.mentalHit) mental = Math.max(5, mental - ev.mentalHit);
+          setSpeech(ev.type === "bump" ? "으아악!! 방지턱 조심하세요!!" : "제발 휴게소... 휴게소만...", 2.4);
+        }
+
+        if (urge >= 100) {
+          updateHUD();
+          endGame(false);
+          return;
+        }
+
+        updateHUD();
+      }
+
+      function updateHUD() {
+        elTime.textContent = formatGameTime(gameMinutes);
+        elProgress.style.width = `${Math.min(100, (gameMinutes / TARGET_GAME_MINUTES) * 100)}%`;
+
+        const u = Math.round(urge);
+        elUrgeText.textContent = `${u}%`;
+        elUrgeBar.style.width = `${u}%`;
+        if (u >= 80) {
+          elUrgeBar.className = "h-full rounded-full bg-gradient-to-r from-orange-500 to-rose-600 danger-bar";
+        } else {
+          elUrgeBar.className = "h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-[width] duration-75";
+        }
+
+        elMental.textContent = `${Math.round(mental)}%`;
+        elPosture.textContent = posture === -1 ? "자세: 좌측" : posture === 1 ? "자세: 우측" : "자세: 중앙";
+
+        elCdQ.textContent = cdQ <= 0 ? "RDY" : `${Math.ceil(cdQ)}s`;
+        elCdE.textContent = cdE <= 0 ? "RDY" : `${Math.ceil(cdE)}s`;
+        elCdW.textContent = cdW <= 0 ? "RDY" : `${Math.ceil(cdW)}s`;
+      }
+
+      // ============================================================
+      // 5. 렌더링 (대관령 눈보라 창밖 + 고속버스 내부 + 영호쌤)
+      // ============================================================
+      function render() {
+        ctx.clearRect(0, 0, width, height);
+
+        const sx = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
+        const sy = shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+
+        // 1) 창밖 하늘 (시간에 따라 새벽→낮→노을→밤 느낌 변화)
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+        skyGrad.addColorStop(0, "#1e3a5f");
+        skyGrad.addColorStop(0.55, "#47698f");
+        skyGrad.addColorStop(1, "#cbd5e1");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // 대관령 설산 실루엣
+        ctx.fillStyle = "rgba(226, 232, 240, 0.35)";
+        ctx.beginPath();
+        ctx.moveTo(0, height * 0.62);
+        ctx.lineTo(width * 0.22, height * 0.36);
+        ctx.lineTo(width * 0.45, height * 0.54);
+        ctx.lineTo(width * 0.68, height * 0.32);
+        ctx.lineTo(width * 0.88, height * 0.52);
+        ctx.lineTo(width, height * 0.42);
+        ctx.lineTo(width, height);
+        ctx.lineTo(0, height);
+        ctx.closePath();
+        ctx.fill();
+
+        // 눈보라 파티클
+        ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+        for (const s of snowflakes) {
+          ctx.beginPath();
+          ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 2) 고속버스 창틀 & 내부 프레임
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(0, 0, width, 46);
+        ctx.fillRect(0, height * 0.62, width, height * 0.38);
+        // 창문 세로 기둥
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(width * 0.14 + swayX * 0.3, 0, 26, height * 0.66);
+        ctx.fillRect(width * 0.84 + swayX * 0.3, 0, 26, height * 0.66);
+
+        // 3) 영호쌤 캐릭터 (중앙 좌석)
+        const cx = width / 2 + posture * 38 + swayX;
+        const bounce = Math.sin(animTime * (urge > 70 ? 22 : 6)) * (urge > 70 ? 4 : 1.5) - holdAnim * 7;
+        const cy = height * 0.64 + bounce;
+
+        // 고속버스 좌석 등받이
+        ctx.fillStyle = "#334155";
+        ctx.beginPath();
+        ctx.roundRect(width / 2 - 86 + swayX * 0.5, height * 0.44, 172, height * 0.35, 24);
+        ctx.fill();
+        ctx.fillStyle = "#475569";
+        ctx.beginPath();
+        ctx.roundRect(width / 2 - 72 + swayX * 0.5, height * 0.42, 144, 34, 14);
+        ctx.fill();
+
+        // 명상 중 오라
+        if (meditateTime > 0) {
+          ctx.save();
+          ctx.fillStyle = "rgba(52, 211, 153, 0.2)";
+          ctx.beginPath();
+          ctx.arc(cx, cy - 88, 92 + Math.sin(animTime * 8) * 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 몸통 (미술 선생님 앞치마/니트 느낌)
+        ctx.fillStyle = "#7c3aed";
+        ctx.beginPath();
+        ctx.roundRect(cx - 46, cy - 62, 92, 90, 22);
+        ctx.fill();
+        ctx.fillStyle = "#fef3c7";
+        ctx.fillRect(cx - 16, cy - 60, 32, 34);
+
+        // 머리
+        ctx.fillStyle = urge > 78 ? "#fed7aa" : "#fde68a";
+        ctx.beginPath();
+        ctx.arc(cx, cy - 92, 38, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 머리카락
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.arc(cx, cy - 102, 38, Math.PI, 0);
+        ctx.fill();
+
+        // 안경
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(cx - 24, cy - 100, 18, 14);
+        ctx.strokeRect(cx + 6, cy - 100, 18, 14);
+        ctx.beginPath();
+        ctx.moveTo(cx - 6, cy - 93);
+        ctx.lineTo(cx + 6, cy - 93);
+        ctx.stroke();
+
+        // 눈 (긴장도에 따라 변화)
+        ctx.fillStyle = "#0f172a";
+        if (urge > 75 || holdAnim > 0.2) {
+          ctx.font = "900 13px Inter, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(">", cx - 15, cy - 89);
+          ctx.fillText("<", cx + 15, cy - 89);
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx - 15, cy - 93, 2.8, 0, Math.PI * 2);
+          ctx.arc(cx + 15, cy - 93, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 입
+        ctx.strokeStyle = "#7c2d12";
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        if (urge > 70) {
+          ctx.arc(cx, cy - 72, 8, Math.PI, 0);
+        } else {
+          ctx.moveTo(cx - 10, cy - 74);
+          ctx.lineTo(cx + 10, cy - 74);
+        }
+        ctx.stroke();
+
+        // 식은땀
+        if (urge > 45) {
+          const dropY = (animTime * 40) % 18;
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath();
+          ctx.arc(cx + 30, cy - 104 + dropY, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 말풍선
+        if (speechTimer > 0 && mode === "playing") {
+          ctx.save();
+          ctx.font = "700 13px Inter, sans-serif";
+          const tw = ctx.measureText(speechText).width;
+          const bw = Math.min(width - 40, tw + 26);
+          const bx = cx - bw / 2;
+          const by = cy - 178;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, 32, 12);
+          ctx.fill();
+          ctx.fillStyle = "#0f172a";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(speechText, cx, by + 16);
+          ctx.restore();
+        }
+
+        // 위험 시 화면 테두리 붉은 비네트
+        if (urge >= 75 && mode === "playing") {
+          const alpha = ((urge - 75) / 25) * 0.42 * (0.65 + Math.sin(animTime * 10) * 0.35);
+          ctx.fillStyle = `rgba(225, 29, 72, ${alpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, width, height);
+        }
+
+        ctx.restore();
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastFrame) / 1000 || 0.016);
+        lastFrame = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // ============================================================
+      // 6. 이벤트 리스너
+      // ============================================================
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener("resize", resize);
+
+      window.addEventListener("keydown", (e) => {
+        if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (mode === "start" && (e.code === "Enter" || e.code === "Space")) {
+          startGame();
+          return;
+        }
+        if ((mode === "gameover" || mode === "clear") && (e.code === "KeyR" || e.code === "Enter")) {
+          startGame();
+          return;
+        }
+        if (e.code === "KeyM") {
+          const muted = audio.toggleMute();
+          btnMute.textContent = muted ? "SFX: OFF" : "SFX: ON";
+          return;
+        }
+        if (mode !== "playing") return;
+
+        if (e.code === "Space" || e.code === "ArrowUp") actionHold();
+        else if (e.code === "ArrowLeft" || e.code === "KeyA") actionShift(-1);
+        else if (e.code === "ArrowRight" || e.code === "KeyD") actionShift(1);
+        else if (e.code === "KeyQ") actionMeditate();
+        else if (e.code === "KeyE") actionWindow();
+        else if (e.code === "KeyW") actionCoffee();
+      });
+
+      document.getElementById("btn-start").addEventListener("click", startGame);
+      document.getElementById("btn-retry").addEventListener("click", startGame);
+      document.getElementById("btn-hold").addEventListener("pointerdown", (e) => { e.preventDefault(); actionHold(); });
+      document.getElementById("btn-left").addEventListener("pointerdown", (e) => { e.preventDefault(); actionShift(-1); });
+      document.getElementById("btn-right").addEventListener("pointerdown", (e) => { e.preventDefault(); actionShift(1); });
+      document.getElementById("btn-q").addEventListener("click", actionMeditate);
+      document.getElementById("btn-e").addEventListener("click", actionWindow);
+      document.getElementById("btn-w").addEventListener("click", actionCoffee);
+      btnMute.addEventListener("click", () => {
+        audio.init();
+        const muted = audio.toggleMute();
+        btnMute.textContent = muted ? "SFX: OFF" : "SFX: ON";
+      });
+
+      window.onload = () => {
+        resize();
+        updateHUD();
+        lastFrame = performance.now();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>

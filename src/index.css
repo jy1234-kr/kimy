@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Black Han Sans", "Noto Sans KR", sans-serif;
+  --font-sans: "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #0b1322;
+    color: #f8fafc;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  min-width: 22px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fef3c7;
+  background: rgba(11, 19, 34, 0.9);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-bottom-width: 2px;
+}
+
+.game-btn {
+  transition: transform 90ms cubic-bezier(0.16, 1, 0.3, 1), filter 90ms ease, background-color 140ms ease;
+}
+
+.game-btn:active:not(:disabled),
+.game-btn[data-pressed="true"]:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
+  filter: brightness(1.1);
+}
+
+@keyframes dangerBarPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+.danger-bar-anim {
+  animation: dangerBarPulse 0.42s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .danger-bar-anim {
+    animation: none;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "영호쌤의 대관령 9시간",
+  "description": "폭설로 꽉 막힌 대관령 고속버스 안에서 미술 선생님 김영호 쌤과 함께 9시간을 버티는 코믹 서바이벌 게임입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
